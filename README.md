@@ -663,6 +663,29 @@ Con [check-host.net](https://check-host.net) (pestaña **HTTP**, URL
 - Por `http://` pasa lo mismo: los permitidos reciben el **301** a HTTPS y los
   bloqueados, *timeout*.
 
+Lo mismo desde la terminal, sin navegador, con el script
+[`bloqueo/checkhost.sh`](bloqueo/checkhost.sh). Usa la API de check-host:
+lanza la prueba, espera 15 s y lista país, ciudad y resultado de cada nodo.
+
+```bash
+./bloqueo/checkhost.sh                                # https://donis-asir.ddns.net/
+./bloqueo/checkhost.sh http://donis-asir.ddns.net/    # por HTTP (los permitidos dan 301)
+```
+
+```
+es  Madrid               OK 200
+ir  Isfahan              FALLA: Connection timed out
+kz  Karaganda            FALLA: Connection timed out
+ru  Saint Petersburg     FALLA: Connection timed out
+tr  Istanbul             FALLA: Connection timed out
+us  Miami                OK 200
+...
+```
+
+Cada vez responden nodos distintos y alguno falla por su cuenta, así que
+conviene lanzarlo un par de veces. Si un nodo sale "sin respuesta todavía", es
+que tardó más de 15 s.
+
 Hay algunos resultados que a primera vista no cuadran:
 
 - **Mumbai (India) y Atlanta (EE. UU.) también fallan.** Sus IP están en la
