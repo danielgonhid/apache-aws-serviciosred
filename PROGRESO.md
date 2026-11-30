@@ -1,8 +1,8 @@
-# Por dónde voy (actualizado 2026-11-27)
+# Por dónde voy (actualizado 2026-11-30)
 
 Trabajo en curso; cuando esté terminado pasa al README.
 
-## 1. HAProxy con un Apache y un Nginx — EN CURSO
+## 1. HAProxy con un Apache y un Nginx — HECHO (en el README)
 
 Antes el segundo backend era un segundo VirtualHost del mismo Apache. Ahora:
 Apache en `127.0.0.1:8081` y **Nginx** en `127.0.0.1:8082` (mismo docroot
@@ -18,27 +18,16 @@ Hecho en el servidor:
 - [x] Paso 4: sitio `nginx/servidor2` activado; `nginx -t` OK; `ss` muestra
       haproxy 80/443, apache2 8081, nginx 8082; `curl` al 8082 da
       `Nginx (puerto 8082)`. Nginx no enseña versión (`server_tokens off` de Debian).
-- [ ] **Paso 5 (siguiente):** renombrar en `/etc/haproxy/haproxy.cfg` los
-      servidores a `apache` y `nginx` y el backend `apaches` → `web`:
+- [x] Paso 5 (2026-11-30): en `haproxy.cfg` backend `apaches` → `web`, servidores
+      `apache` (8081) y `nginx` (8082). Copia previa en `/root/haproxy.cfg.antes-nginx`.
+      `haproxy -c` OK + reload; alternancia comprobada (`x-servidor: apache` /
+      `nginx`, `server: Apache/2.4.71 (Debian)` / `nginx`). Repo actualizado.
+- [x] Paso 6: capturas `haproxy_apache_nginx`, `estadisticas_apache_nginx`
+      (opcional `web_nginx`) → `capturas/` y apartado "Apache + Nginx" en el README.
 
-```bash
-sudo cp /etc/haproxy/haproxy.cfg /root/haproxy.cfg.antes-nginx
-sudo sed -i \
-  -e 's/server servidor1 127.0.0.1:8081/server apache 127.0.0.1:8081/' \
-  -e 's/server servidor2 127.0.0.1:8082/server nginx  127.0.0.1:8082/' \
-  -e 's/\bapaches\b/web/g' \
-  -e 's/dos Apache/un Apache y un Nginx/g' \
-  /etc/haproxy/haproxy.cfg
-sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl reload haproxy
-for i in 1 2 3 4 5 6; do curl -sI https://donis-asir.ddns.net/ | grep -i x-servidor; done
-```
+Capturas en `capturas/` (originales en `~/Imágenes/.../haproxy/cambioNginx/` y la carpeta de arriba).
 
-  Capturas: `haproxy_apache_nginx`, `estadisticas_apache_nginx`, (opcional) `web_nginx`.
-  Después: copiar el `haproxy.cfg` nuevo al repo (con `CAMBIAR_CONTRASENA`) y
-  documentarlo en el README.
-
-Capturas pedidas hasta ahora (en el PC, aún no en `capturas/`): `antes_puertos`, `apache_sin_8082`,
-`nginx_instalado`, `nginx_8082`.
+Idea siguiente (RA3 T5): parar Apache de verdad y ver que Nginx sigue atendiendo.
 
 ## 2. Bloqueo por países — PENDIENTE
 

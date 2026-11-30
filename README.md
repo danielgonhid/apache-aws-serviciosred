@@ -500,6 +500,96 @@ los bots y los servidores de Let's Encrypt que validan el dominio (peticiones a
 Sin `mod_remoteip` este análisis no serviría: detrás de HAProxy todas las
 visitas saldrían como `127.0.0.1`.
 
+### Segundo backend con Nginx (Apache + Nginx)
+
+Hasta aquí los dos "servidores" eran dos VirtualHosts del **mismo** Apache. Se
+cambia el segundo por un **Nginx** real, así HAProxy reparte entre dos
+programas distintos:
+
+| Puerto | Antes | Ahora |
+|---|---|---|
+| `127.0.0.1:8081` | Apache (VirtualHost 1) | Apache |
+| `127.0.0.1:8082` | Apache (VirtualHost 2) | **Nginx** |
+
+Estado inicial: HAProxy en 80/443 y Apache ocupando el 8081 y el 8082.
+
+![Antes: Apache en 8081 y 8082](capturas/antes_puertos.png)
+
+**1. Liberar el 8082 en Apache.** Se quitan el `Listen 8082` de
+[`ports.conf`](haproxy/ports.conf) y su VirtualHost de
+[`servidores.conf`](haproxy/servidores.conf) (copias previas en
+`/root/*.antes-nginx`):
+
+```bash
+sudo apache2ctl configtest && sudo systemctl restart apache2
+sudo ss -tlnp | grep -E ':(8081|8082)\b'     # solo queda el 8081
+```
+
+![Apache solo en el 8081](capturas/apache_sin_8082.png)
+
+**2. Instalar Nginx sin que arranque.** Al instalarse, Debian lo arranca en el
+puerto 80, que es de HAProxy, y fallaría. Con `policy-rc.d` se impide que
+arranque durante la instalación, y se quita el sitio por defecto:
+
+```bash
+echo 'exit 101' | sudo tee /usr/sbin/policy-rc.d && sudo chmod +x /usr/sbin/policy-rc.d
+sudo apt install -y nginx
+sudo rm /usr/sbin/policy-rc.d
+sudo rm /etc/nginx/sites-enabled/default
+```
+
+![Nginx instalado y parado](capturas/nginx_instalado.png)
+
+**3. Sitio de Nginx en el 8082** ([`nginx/servidor2`](nginx/servidor2)):
+escucha solo en local, usa la carpeta `/var/www/servidor2` y, como Apache,
+rellena el nombre del servidor en la página con SSI (`ssi on` +
+`set $SERVIDOR`). `set_real_ip_from` + `real_ip_header` hacen lo mismo que
+`mod_remoteip`: registrar la IP real del cliente.
+
+```bash
+sudo ln -s /etc/nginx/sites-available/servidor2 /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl enable --now nginx
+curl -sI http://127.0.0.1:8082/ | grep -i '^server'    # Server: nginx
+```
+
+Nginx no muestra su versión en la cabecera (`server_tokens off` en la
+configuración de Debian); Apache sí (`Apache/2.4.71 (Debian)`).
+
+![Nginx escuchando en el 8082](capturas/nginx_8082.png)
+
+**4. Renombrar en HAProxy** el backend `apaches` → `web` y los servidores
+`servidor1`/`servidor2` → `apache`/`nginx`, para que la cabecera `X-Servidor`
+y las estadísticas digan quién responde:
+
+```bash
+sudo cp /etc/haproxy/haproxy.cfg /root/haproxy.cfg.antes-nginx
+sudo sed -i \
+  -e 's/server servidor1 127.0.0.1:8081/server apache 127.0.0.1:8081/' \
+  -e 's/server servidor2 127.0.0.1:8082/server nginx  127.0.0.1:8082/' \
+  -e 's/\bapaches\b/web/g' \
+  /etc/haproxy/haproxy.cfg
+sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl reload haproxy
+```
+
+(`haproxy -c` no escribe nada si la configuración es correcta.)
+
+**Resultado:** las peticiones se alternan entre los dos.
+
+```bash
+for i in 1 2 3 4 5 6; do curl -sI https://donis-asir.ddns.net/ | grep -iE "x-servidor|^server"; done
+```
+
+![Alternancia Apache / Nginx](capturas/haproxy_apache_nginx.png)
+
+![Estadísticas: backend web con apache y nginx UP, 3 sesiones cada uno](capturas/estadisticas_apache_nginx.png)
+
+![La página servida por Nginx](capturas/web_nginx.png)
+
+Con dos programas distintos, parar Apache (`systemctl stop apache2`) ya no
+debería tirar toda la web, porque Nginx seguiría atendiendo. Con dos
+VirtualHosts del mismo Apache, en cambio, se caían los dos a la vez.
+
 ## Problemas encontrados
 
 - **`index.html` corrupto al pegarlo con `nano`** por SSH: el pegado de un
