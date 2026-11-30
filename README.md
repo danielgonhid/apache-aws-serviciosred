@@ -603,6 +603,89 @@ se lanzó justo después del `stop`: HAProxy comprueba cada servidor cada 2 s y
 no lo marca DOWN hasta que falla 3 veces seguidas (unos 6 s). Mientras tanto
 sigue mandándole su turno. Pasado ese tiempo, todo iría a Nginx.
 
+## 6. Bloqueo por países (ipset + iptables)
+
+Se bloquea en el propio Debian todo el tráfico que llegue desde rangos de IP
+de **China, Rusia, Corea del Norte, Irán, Siria, Vietnam, Kazajistán,
+Afganistán y Turquía**. Las listas de rangos por país salen de
+[ipdeny.com](https://www.ipdeny.com/ipblocks/).
+
+- **`ipset`** guarda todos los rangos en una sola lista (`blocked_countries`)
+  y la consulta muy rápido, aunque tenga miles de entradas.
+- **`iptables`** necesita una sola regla: si el origen está en la lista, `DROP`.
+
+Poner una regla de `iptables` por cada rango serían 27 000 reglas, y cada
+paquete tendría que recorrerlas todas.
+
+### 1. Crear la lista y llenarla
+
+```bash
+sudo apt install -y ipset iptables
+sudo ipset create blocked_countries hash:net        # hash:net = guarda redes (1.2.3.0/24)
+
+for pais in cn ru kp ir sy vn kz af tr; do
+  curl -s https://www.ipdeny.com/ipblocks/data/countries/$pais.zone | sed 's/^/add blocked_countries /'
+done | sudo ipset restore -exist                    # todo de golpe, mucho más rápido que ipset add uno a uno
+
+sudo ipset list blocked_countries | head -8
+sudo ipset test blocked_countries 1.2.4.8           # DNS público chino → is in set
+sudo ipset test blocked_countries 80.58.61.250      # DNS de Telefónica → is NOT in set
+```
+
+![27 003 rangos en la lista; la IP china está dentro y la española no](capturas/iptables/ipsetlista.png)
+
+Antes de poner la regla conviene comprobar que **la IP desde la que se está
+conectado por SSH no está en la lista**, porque si no te quedas fuera:
+`sudo ipset test blocked_countries ${SSH_CLIENT%% *}`.
+
+### 2. La regla
+
+```bash
+sudo iptables -I INPUT -m set --match-set blocked_countries src -j DROP
+sudo iptables -L INPUT -v -n
+```
+
+`-I INPUT` la pone la primera de la cadena de entrada; `--match-set ... src`
+mira la IP de **origen**; `DROP` tira el paquete sin contestar (el otro lado
+solo ve que se le agota el tiempo).
+
+![Regla DROP recién puesta, con los contadores a 0](capturas/iptables/iptables_regla.png)
+
+### 3. Prueba desde otros países
+
+Con [check-host.net](https://check-host.net) (pestaña **HTTP**, URL
+`https://donis-asir.ddns.net`), la web se pide desde nodos de todo el mundo:
+
+![check-host: Irán y otros con timeout, el resto 200 OK](capturas/iptables/checkhost.png)
+
+- Europa, América, Japón… → **200 OK**.
+- Irán, Rusia, Kazajistán, Vietnam, Turquía → **Connection timed out**.
+- Por `http://` pasa lo mismo: los permitidos reciben el **301** a HTTPS y los
+  bloqueados, *timeout*.
+
+Hay algunos resultados que a primera vista no cuadran:
+
+- **Mumbai (India) y Atlanta (EE. UU.) también fallan.** Sus IP están en la
+  lista porque los rangos están registrados a empresas rusas. El bloqueo por
+  país va por **a quién está asignado el rango**, no por dónde está la
+  máquina.
+
+  ![Las IP de los nodos de Mumbai y Atlanta están en la lista](capturas/iptables/ipset_test_nodos.png)
+
+- Un nodo de Turquía da *Connection reset* y uno de Irán *Connection refused*.
+  Nuestro `DROP` nunca contesta, así que esas respuestas vienen de la red de
+  su propio país. Con check-host solo no se puede asegurar que el bloqueo sea
+  nuestro.
+
+La prueba que sí lo demuestra son los **contadores de la regla**, que suben
+con cada intento descartado:
+
+![53 paquetes descartados por la regla](capturas/iptables/iptables_contadores.png)
+
+Con la primera prueba eran 30 paquetes y 1 800 bytes: **60 bytes cada uno**,
+el tamaño de un SYN de TCP. Los clientes bloqueados no llegan ni a abrir la
+conexión.
+
 ## Problemas encontrados
 
 - **`index.html` corrupto al pegarlo con `nano`** por SSH: el pegado de un
