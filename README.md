@@ -586,9 +586,22 @@ for i in 1 2 3 4 5 6; do curl -sI https://donis-asir.ddns.net/ | grep -iE "x-ser
 
 ![La página servida por Nginx](capturas/web_nginx.png)
 
-Con dos programas distintos, parar Apache (`systemctl stop apache2`) ya no
-debería tirar toda la web, porque Nginx seguiría atendiendo. Con dos
-VirtualHosts del mismo Apache, en cambio, se caían los dos a la vez.
+**Prueba: parar Apache de verdad.** Con dos VirtualHosts del mismo Apache,
+parar `apache2` tiraba los dos; ahora Nginx es independiente:
+
+```bash
+sudo systemctl stop apache2
+for i in 1 2 3 4; do curl -sI https://donis-asir.ddns.net/ | grep -iE "^HTTP|x-servidor"; done
+sudo systemctl start apache2
+```
+
+![Apache parado: las peticiones a Nginx dan 200, las de Apache 503](capturas/parar_apache.png)
+
+Las peticiones alternan entre **503** (le tocaba a Apache, que está parado) y
+**200 de Nginx**. Nginx sigue sirviendo la web solo. Salen 503 porque el bucle
+se lanzó justo después del `stop`: HAProxy comprueba cada servidor cada 2 s y
+no lo marca DOWN hasta que falla 3 veces seguidas (unos 6 s). Mientras tanto
+sigue mandándole su turno. Pasado ese tiempo, todo iría a Nginx.
 
 ## Problemas encontrados
 
