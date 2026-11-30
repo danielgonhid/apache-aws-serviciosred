@@ -686,6 +686,25 @@ Con la primera prueba eran 30 paquetes y 1 800 bytes: **60 bytes cada uno**,
 el tamaño de un SYN de TCP. Los clientes bloqueados no llegan ni a abrir la
 conexión.
 
+### 4. Que sobreviva a un reinicio
+
+La lista y la regla solo existen en memoria, y el Learner Lab apaga la
+instancia al acabar cada sesión. Para que se carguen solas al arrancar:
+
+```bash
+sudo apt install -y iptables-persistent ipset-persistent   # "Sí" a guardar las reglas IPv4 e IPv6
+sudo netfilter-persistent save
+ls -l /etc/iptables/
+```
+
+![ipsets (~1 MB, los 27 000 rangos), rules.v4 con la regla y rules.v6 vacío](capturas/iptables/persistencia.png)
+
+Al arrancar se carga primero `ipsets` y después `rules.v4`, porque la regla
+necesita que la lista ya exista. `rules.v6` está vacío porque las listas de
+ipdeny cargadas son solo de IPv4.
+
+Si se cambia la lista o la regla, hay que repetir `sudo netfilter-persistent save`.
+
 ## Problemas encontrados
 
 - **`index.html` corrupto al pegarlo con `nano`** por SSH: el pegado de un

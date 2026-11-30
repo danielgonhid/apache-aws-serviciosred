@@ -29,7 +29,7 @@ Capturas en `capturas/` (originales en `~/Imágenes/.../haproxy/cambioNginx/` y 
 
 Idea siguiente (RA3 T5): parar Apache de verdad y ver que Nginx sigue atendiendo.
 
-## 2. Bloqueo por países — HECHO 2026-11-30 (README §6), falta persistencia
+## 2. Bloqueo por países — HECHO 2026-11-30 (README §6)
 
 Como el post del profesor: `ipset` (`blocked_countries`, listas de
 ipdeny.com: CN, RU, KP, IR, SY, VN, KZ, AF, TR) + regla `iptables` DROP en
@@ -38,8 +38,8 @@ y con los contadores de `iptables -L INPUT -v -n`.
 
 Hecho: ipset `blocked_countries` (27 003 rangos), regla DROP en INPUT,
 check-host (bloqueados con timeout), contadores. Capturas en `capturas/iptables/`.
-Pendiente: confirmar `iptables-persistent` + `ipset-persistent` (captura
-`persistencia`, `ls -l /etc/iptables/`) y documentarlo. Sin eso se pierde al reiniciar.
+Persistencia hecha (`iptables-persistent` + `ipset-persistent`). Comprobar tras el próximo arranque del lab:
+`sudo ipset list blocked_countries | head -8` y `sudo iptables -L INPUT -v -n`.
 
 ## 3. Después
 
